@@ -131,11 +131,12 @@ def main():
     parser.add_argument("--workers", type=int, default=12)
     parser.add_argument("--retries", type=int, default=0)
     parser.add_argument("--timeout", type=int, default=700, help="client timeout per attempt, seconds")
-    parser.add_argument("--limit", type=int, default=0, help="use only the first N questions of the set")
+    parser.add_argument("--limit", type=int, default=0, help="use only N questions of the set")
+    parser.add_argument("--offset", type=int, default=0, help="start at question number N of the set")
     args = parser.parse_args()
     token = open(args.tokenfile).read().strip()
     url = f"http://{args.host}/ask"
-    questions = build(args.set)[: args.limit or None]
+    questions = build(args.set)[args.offset:][: args.limit or None]
     jobs = [(i, q, url, token, args.retries, args.timeout) for i, q in enumerate(questions)]
     started = time.time()
     with ThreadPoolExecutor(args.workers) as pool:
