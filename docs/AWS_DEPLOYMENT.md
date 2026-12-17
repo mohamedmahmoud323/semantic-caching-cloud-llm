@@ -13,13 +13,23 @@ Cost: the base stack is nearly free; the serving stack costs about **0.2 USD/hou
 | S3 + EBS | Versioned, private, SSE-S3 bucket (`raw/ processed/ results/ summaries/`) in `semcache-base.yaml`; 40 GB encrypted gp3 volume in the Launch Template; `scripts/s3_sync.py` |
 | IAM | Instance role/profile, Lambda, task and execution roles, least privilege, no access keys (`semcache-base.yaml`, `deploy/iam-policy.json`); token in SSM SecureString. Per-member IAM users: `deploy/iam_team_users.sh` (group; **denied by the Free Tier service control policy in our account**) or `deploy/iam_team_users_direct.sh` (policy attached to each user; used in our account) |
 | VPC | 2 public + 2 private subnets in 2 AZs, IGW, NAT, S3 gateway endpoint, security groups (instances accept 8080 only from the ALB; no SSH) |
-| Auto Scaling + ELB | `semcache-serving.yaml`: ALB over two AZs, target group `/health`, ASG min 1 / desired 2 / max 3, CPU target tracking at 40 %, ALB idle timeout parameter `AlbIdleTimeout` (default 300 s; 120 s gave HTTP 504 in our load test) |
-| CloudWatch | Dashboard, alarms (CPU, unhealthy hosts, 5xx), agent config `deploy/cloudwatch-agent.json`, application log group `/semcache/app` |
+| Auto Scaling + ELB | `semcache-serving.yaml`: ALB over two AZs, target group `/health`, ASG min 1 / desired 2 / max 3, CPU target tracking at 30 % (`TargetCpu`), per-instance admission limit `MaxInflight` (default 2) with `RetryAfterSeconds` (default 30), ALB idle timeout parameter `AlbIdleTimeout` (default 600 s; 120 s and 300 s both gave HTTP 504 in our load tests; keep it above `MaxInflight` x the slowest answer) |
+| CloudWatch | Dashboard, alarms (CPU, unhealthy hosts, target 5xx `semcache-alb-target-5xx`, load-balancer 5xx `semcache-alb-elb-5xx`), agent config `deploy/cloudwatch-agent.json`, application log group `/semcache/app` |
 | C1 Containers | `deploy/container/` (Dockerfile + job), ECR repository, ECS cluster and Fargate task definition in `semcache-base.yaml` |
 | C2 Lambda | `deploy/lambda/summarise_results.py`: S3-triggered, writes `summaries/<run>.json/.md` |
 | C3 CloudFormation | `deploy/cfn/semcache-base.yaml`, `semcache-serving.yaml` |
 
 The HTTP service (`src/semcache/http_api.py`): `GET /health`, `GET /status` and `POST /ask` (body `{"question": "..."}`) with header `X-Api-Token`.
+
+**Overload behaviour.** An instance accepts at most `SEMCACHE_MAX_INFLIGHT` `/ask` requests at once (running + waiting; default 2). The next one is refused at once
+with `HTTP 503`, header `Retry-After: <seconds>` and body `{"error": "overloaded", ...}`, without calling the model. Bad or unauthorised requests never use a slot, and `/health`
+stays 200 while busy (the instance is healthy, just full). **The ALB does not retry or re-route a 503**: it passes the 503 to the client, so clients must wait for
+`Retry-After` and try again (`scripts/load_test.py --retries N` does this). Rejected requests are failures, not answers, and are reported separately from 200 and 504.
+A 503 from an instance counts in the target-5xx alarm; a 504 produced by the load balancer counts in the load-balancer-5xx alarm.
+
+**Scaling review.** The CPU policy reacts to average group CPU. One instance with a busy model peaks near 50 % group CPU (about one of two vCPUs), so the old target of 40 %
+was reached late (about 3.5 min after load started in our test) and a new instance needs about 5 min more to load the model. The default target is now 30 %, which starts a few
+minutes earlier; it cannot remove the boot delay, which is why admission control (fail fast) matters. A warm pool or a larger minimum would respond faster but costs money and was not added.
 
 ## Deploy
 

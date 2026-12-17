@@ -86,6 +86,12 @@ Windows Smart App Control blocked scikit-learn 1.10.0 files at first; the pin `s
 The Quora Question Pairs data is **not included** and its derived workloads are not published (the Kaggle rules restrict
 redistribution). `scripts/prepare_dataset.py` rebuilds them from the original download and checks its SHA-256.
 
+## AI-assistance disclosure
+
+Parts of this project's code, tests, deployment templates and documentation were written with the help of Claude Code (an AI coding assistant from Anthropic) under the direction of the
+team. The first two commits record this with a `Co-Authored-By` line; later commits do not, and this section is the disclosure for them. The experimental design, models,
+thresholds, dataset and reported results are the team's; the exact wording required by the university is to be confirmed by the team.
+
 ## Changing the project later
 
 ```text

@@ -5,6 +5,7 @@
     GET  /health   no token; 200 when this instance is ready, else 503 (the load balancer's check)
     GET  /status   token required: model, embedding and approach status
     POST /ask      token required: {"question": "...", "approach": "semantic_calibrated"}
+                   503 + Retry-After when SEMCACHE_MAX_INFLIGHT requests are already in progress
 
 The token is sent in the X-Api-Token header. It comes from SEMCACHE_API_TOKEN (tests) or from the
 SSM Parameter Store parameter named in SEMCACHE_API_TOKEN_PARAM (the instance role may read only
@@ -32,6 +33,19 @@ from .service import CacheService, Unavailable
 MAX_BODY = 16 * 1024
 DEFAULT_APPROACH = "semantic_calibrated"
 MAX_ACTIVE = 4  # requests inside the pipeline at once; the rest wait
+# Admission control: at most this many /ask requests are accepted at once (running + waiting).
+# Beyond that the instance answers 503 with Retry-After instead of queueing the request, because a
+# queued request can outlive the load balancer's idle timeout and then fail as a 504.
+# The load balancer does NOT retry or re-route a 503; the client has to retry.
+DEFAULT_MAX_INFLIGHT = 2
+DEFAULT_RETRY_AFTER = 30  # seconds, sent in the Retry-After header
+
+
+def _positive_int(env, name: str, default: int) -> int:
+    try:
+        return max(1, int(env.get(name, default)))
+    except ValueError:
+        return default
 
 
 def load_token(env=os.environ) -> str:
@@ -52,12 +66,29 @@ def load_token(env=os.environ) -> str:
 class ApiServer(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, address, service: CacheService, token: str):
+    def __init__(self, address, service: CacheService, token: str,
+                 max_inflight: int = DEFAULT_MAX_INFLIGHT, retry_after: int = DEFAULT_RETRY_AFTER):
         super().__init__(address, Handler)
         self.service = service
         self.token = token.encode()
         self.ready = threading.Event()
         self.gate = threading.BoundedSemaphore(MAX_ACTIVE)
+        self.max_inflight = max_inflight
+        self.retry_after = retry_after
+        self._inflight = 0
+        self._inflight_lock = threading.Lock()
+
+    def try_admit(self) -> bool:
+        """Take one admission slot without waiting; False when the instance is full."""
+        with self._inflight_lock:
+            if self._inflight >= self.max_inflight:
+                return False
+            self._inflight += 1
+            return True
+
+    def release(self) -> None:
+        with self._inflight_lock:
+            self._inflight -= 1
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -67,10 +98,12 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_):  # the access log is written by log_event, without content
         pass
 
-    def _send(self, status: int, body: dict) -> None:
+    def _send(self, status: int, body: dict, headers: dict | None = None) -> None:
         data = json.dumps(body).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
+        for name, value in (headers or {}).items():
+            self.send_header(name, str(value))
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
@@ -128,15 +161,22 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, KeyError, TypeError):
             return self._send(400, {"error": "expected JSON {\"question\": str, \"approach\": one of "
                                     + ", ".join(ARMS) + "}"})
-        with self.server.gate:
-            try:
-                result = self.server.service.query(question, approach)
-            except ValueError as exc:
-                return self._send(400, {"error": str(exc)})
-            except Unavailable as exc:
-                return self._send(503, {"error": str(exc)})
-            except LLMError as exc:  # provider messages can carry account details: type only
-                return self._send(502, {"error": f"model call failed ({type(exc.__cause__ or exc).__name__})"})
+        if not self.server.try_admit():
+            wait = self.server.retry_after
+            return self._send(503, {"error": "overloaded", "retry_after_seconds": wait},
+                              {"Retry-After": wait})
+        try:
+            with self.server.gate:
+                try:
+                    result = self.server.service.query(question, approach)
+                except ValueError as exc:
+                    return self._send(400, {"error": str(exc)})
+                except Unavailable as exc:
+                    return self._send(503, {"error": str(exc)})
+                except LLMError as exc:  # provider messages can carry account details: type only
+                    return self._send(502, {"error": f"model call failed ({type(exc.__cause__ or exc).__name__})"})
+        finally:
+            self.server.release()
         self._send(200, result)
 
 
@@ -151,8 +191,14 @@ def warm_up_llm(settings: Settings, timeout: float = 240) -> None:
     urllib.request.urlopen(request, timeout=timeout).read()
 
 
-def make_server(service: CacheService, token: str, host="0.0.0.0", port=8080) -> ApiServer:
-    return ApiServer((host, port), service, token)
+def make_server(service: CacheService, token: str, host="0.0.0.0", port=8080,
+                max_inflight: int | None = None, retry_after: int | None = None,
+                env=os.environ) -> ApiServer:
+    """max_inflight / retry_after default to SEMCACHE_MAX_INFLIGHT / SEMCACHE_RETRY_AFTER_SECONDS."""
+    return ApiServer(
+        (host, port), service, token,
+        max_inflight or _positive_int(env, "SEMCACHE_MAX_INFLIGHT", DEFAULT_MAX_INFLIGHT),
+        retry_after or _positive_int(env, "SEMCACHE_RETRY_AFTER_SECONDS", DEFAULT_RETRY_AFTER))
 
 
 def main(argv=None) -> None:
