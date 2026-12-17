@@ -83,8 +83,10 @@ Windows Smart App Control blocked scikit-learn 1.10.0 files at first; the pin `s
 
 ## Dataset note
 
-The Quora Question Pairs data is **not included** and its derived workloads are not published (the Kaggle rules restrict
-redistribution). `scripts/prepare_dataset.py` rebuilds them from the original download and checks its SHA-256.
+The Quora Question Pairs data is **not included** in this repository and its derived workloads are not published (Quora releases it
+"subject to Quora's Terms of Service, allowing for non-commercial use", so we do not redistribute it). `scripts/prepare_dataset.py`
+rebuilds them from the original download and checks its SHA-256. The unmodified original file is kept for academic research only in
+the project's **private** S3 bucket under `raw/` (Block Public Access, encryption and versioning on); see `docs/dataset/README.md`.
 
 ## AI-assistance disclosure
 
