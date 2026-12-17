@@ -1,0 +1,13 @@
+[project]
+name = "semcache"
+version = "0.1.0"
+description = "Semantic caching for cloud-hosted LLM applications (CS489)"
+requires-python = ">=3.13,<3.14"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra --strict-markers"
+markers = [
+    "real_model: needs the downloaded embedding model (opt-in: set SEMCACHE_RUN_REAL_MODEL=1)",
+]

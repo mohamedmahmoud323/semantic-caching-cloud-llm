@@ -1,0 +1,48 @@
+# Secrets and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.ppk
+.aws/
+credentials*
+
+# Environments, dependencies, caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Data, models, databases, run outputs
+/data/
+/var/
+/models/
+/results/
+*.db
+*.db-journal
+*.sqlite*
+*.log
+
+# University documents: kept local, unmodified
+/*.docx
+
+.claude/
+
+# Sandbox upload package
+deploy/sandbox/out/
+
+# Report sources are managed separately (Overleaf)
+/CS489_Phase2_Overleaf_Report/
+
+# Internal material kept locally / in the evidence folder, not published
+/docs/TEAM_REVIEW.md
+/docs/local-pilot-t512/
+/docs/token-limit-study/ai_review.json
+/deploy/sandbox/stepA.sh
+/deploy/sandbox/out/
+/CS489_Phase2_Report_Template.docx
+/e2e/
+/frontend/
+/results/

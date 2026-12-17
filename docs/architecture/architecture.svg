@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 760" font-family="Segoe UI, Arial, sans-serif" font-size="13">
+  <rect width="1200" height="760" fill="#ffffff"/>
+  <text x="20" y="28" font-size="20" font-weight="bold" fill="#1f2937">PROVISIONAL - SemCache on AWS (eu-north-1) - architecture draft, not the final approved diagram</text>
+  <text x="20" y="48" fill="#4b5563">Solid = deployed by CloudFormation (semcache-base / semcache-serving). Dashed = created by hand and kept outside the stacks.</text>
+
+  <!-- Internet / client -->
+  <rect x="20" y="90" width="110" height="60" rx="8" fill="#e5e7eb" stroke="#6b7280"/>
+  <text x="75" y="115" text-anchor="middle" font-weight="bold">Client</text>
+  <text x="75" y="133" text-anchor="middle" font-size="11">HTTP + X-Api-Token</text>
+
+  <!-- VPC -->
+  <rect x="160" y="70" width="800" height="520" rx="10" fill="#f8fafc" stroke="#2563eb" stroke-width="2"/>
+  <text x="172" y="90" font-weight="bold" fill="#1d4ed8">VPC 10.20.0.0/16  (Internet Gateway)</text>
+
+  <!-- ALB -->
+  <rect x="200" y="105" width="720" height="52" rx="8" fill="#dbeafe" stroke="#2563eb"/>
+  <text x="560" y="126" text-anchor="middle" font-weight="bold">Application Load Balancer (internet-facing, port 80)</text>
+  <text x="560" y="146" text-anchor="middle" font-size="11">SG: 80 from allowed CIDR - health check GET /health - spans both public subnets</text>
+
+  <!-- AZ A -->
+  <rect x="180" y="175" width="385" height="395" rx="8" fill="#ffffff" stroke="#94a3b8" stroke-dasharray="6 4"/>
+  <text x="192" y="193" font-weight="bold">Availability Zone eu-north-1a</text>
+  <rect x="195" y="205" width="355" height="70" rx="6" fill="#ecfdf5" stroke="#059669"/>
+  <text x="205" y="224" font-weight="bold">Public subnet 10.20.0.0/24</text>
+  <text x="205" y="244">NAT Gateway + Elastic IP (serving stack)</text>
+  <text x="205" y="262" font-size="11">route 0.0.0.0/0 -> Internet Gateway</text>
+  <rect x="195" y="290" width="355" height="150" rx="6" fill="#fff7ed" stroke="#ea580c"/>
+  <text x="205" y="309" font-weight="bold">Private subnet 10.20.10.0/24</text>
+  <rect x="210" y="320" width="325" height="50" rx="5" fill="#ffedd5" stroke="#ea580c"/>
+  <text x="222" y="340">EC2 m7i-flex.large (ASG member) - no public IP</text>
+  <text x="222" y="358" font-size="11">SemCache HTTP :8080 + Ollama qwen3:4b-instruct + FAISS/SQLite</text>
+  <text x="205" y="392" font-size="11">route 0.0.0.0/0 -> NAT Gateway; S3 -> Gateway endpoint</text>
+  <text x="205" y="410" font-size="11">SG: 8080 only from the load balancer SG, no SSH</text>
+  <text x="205" y="428" font-size="11">Fargate replay tasks also run here (no inbound)</text>
+
+  <!-- AZ B -->
+  <rect x="580" y="175" width="360" height="395" rx="8" fill="#ffffff" stroke="#94a3b8" stroke-dasharray="6 4"/>
+  <text x="592" y="193" font-weight="bold">Availability Zone eu-north-1b</text>
+  <rect x="595" y="205" width="330" height="70" rx="6" fill="#ecfdf5" stroke="#059669"/>
+  <text x="605" y="224" font-weight="bold">Public subnet 10.20.1.0/24</text>
+  <text x="605" y="244">(second load-balancer subnet)</text>
+  <rect x="595" y="290" width="330" height="150" rx="6" fill="#fff7ed" stroke="#ea580c"/>
+  <text x="605" y="309" font-weight="bold">Private subnet 10.20.11.0/24</text>
+  <rect x="608" y="320" width="305" height="50" rx="5" fill="#ffedd5" stroke="#ea580c"/>
+  <text x="620" y="340">EC2 m7i-flex.large (ASG member) - no public IP</text>
+  <text x="620" y="358" font-size="11">same golden AMI, own cache (per-instance)</text>
+  <text x="605" y="392" font-size="11">shares the private route table (NAT, S3 endpoint)</text>
+
+  <!-- ASG -->
+  <rect x="195" y="455" width="730" height="48" rx="6" fill="#fef9c3" stroke="#ca8a04"/>
+  <text x="560" y="475" text-anchor="middle" font-weight="bold">Auto Scaling group: min 1, desired 2, max 3, ELB health checks, target tracking on average CPU 40 %</text>
+  <text x="560" y="493" text-anchor="middle" font-size="11">Launch Template: golden AMI, IMDSv2 required, 40 GB encrypted gp3, instance profile (least privilege)</text>
+  <rect x="195" y="513" width="730" height="46" rx="6" fill="#f3e8ff" stroke="#7c3aed"/>
+  <text x="560" y="533" text-anchor="middle" font-weight="bold">CloudWatch: dashboards SemCache + SemCache-Serving, alarms (CPU, memory, 5xx, unhealthy hosts)</text>
+  <text x="560" y="551" text-anchor="middle" font-size="11">agent: CPU, memory, swap, disk, network; application JSON log -> /semcache/app</text>
+
+  <!-- right column: regional services -->
+  <rect x="990" y="90" width="190" height="95" rx="8" fill="#fee2e2" stroke="#dc2626"/>
+  <text x="1085" y="112" text-anchor="middle" font-weight="bold">S3 project bucket</text>
+  <text x="1085" y="130" text-anchor="middle" font-size="11">private, versioned, SSE</text>
+  <text x="1085" y="146" text-anchor="middle" font-size="11">raw/ (provenance only)</text>
+  <text x="1085" y="162" text-anchor="middle" font-size="11">processed/  results/  summaries/</text>
+  <rect x="990" y="205" width="190" height="75" rx="8" fill="#fee2e2" stroke="#dc2626"/>
+  <text x="1085" y="227" text-anchor="middle" font-weight="bold">Lambda (Python 3.13)</text>
+  <text x="1085" y="245" text-anchor="middle" font-size="11">S3 event results/runs/*metadata.json</text>
+  <text x="1085" y="261" text-anchor="middle" font-size="11">writes summaries/ (no recursion)</text>
+  <rect x="990" y="300" width="190" height="95" rx="8" fill="#fee2e2" stroke="#dc2626"/>
+  <text x="1085" y="322" text-anchor="middle" font-weight="bold">ECR + ECS Fargate</text>
+  <text x="1085" y="340" text-anchor="middle" font-size="11">replay image (1 vCPU / 4 GB)</text>
+  <text x="1085" y="356" text-anchor="middle" font-size="11">reads processed/, writes</text>
+  <text x="1085" y="372" text-anchor="middle" font-size="11">results/runs/&lt;run&gt;/</text>
+  <rect x="990" y="415" width="190" height="75" rx="8" fill="#e0e7ff" stroke="#4f46e5" stroke-dasharray="5 3"/>
+  <text x="1085" y="437" text-anchor="middle" font-weight="bold">SSM Parameter Store</text>
+  <text x="1085" y="455" text-anchor="middle" font-size="11">/semcache/api-token (SecureString)</text>
+  <text x="1085" y="471" text-anchor="middle" font-size="11">Session Manager instead of SSH</text>
+  <rect x="990" y="510" width="190" height="60" rx="8" fill="#e0e7ff" stroke="#4f46e5"/>
+  <text x="1085" y="532" text-anchor="middle" font-weight="bold">IAM</text>
+  <text x="1085" y="550" text-anchor="middle" font-size="11">per-role least privilege (per-member users blocked by an organisation policy)</text>
+
+  <!-- arrows -->
+  <defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#374151"/></marker></defs>
+  <line x1="130" y1="120" x2="198" y2="131" stroke="#374151" stroke-width="2" marker-end="url(#a)"/>
+  <line x1="380" y1="157" x2="380" y2="318" stroke="#374151" stroke-width="2" marker-end="url(#a)"/>
+  <line x1="760" y1="157" x2="760" y2="318" stroke="#374151" stroke-width="2" marker-end="url(#a)"/>
+  <line x1="535" y1="345" x2="990" y2="130" stroke="#b91c1c" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#a)"/>
+  <line x1="1085" y1="185" x2="1085" y2="205" stroke="#b91c1c" stroke-width="1.5" marker-end="url(#a)"/>
+  <line x1="1085" y1="280" x2="1085" y2="300" stroke="#b91c1c" stroke-width="1.5" marker-end="url(#a)"/>
+
+  <!-- legend / notes -->
+  <text x="20" y="620" font-weight="bold">Request path</text>
+  <text x="20" y="640" font-size="12">Client -> ALB (port 80, token header required by the app) -> instance in a private subnet -> embedding (Granite 30M) -> FAISS lookup -> hit: answer from cache</text>
+  <text x="20" y="658" font-size="12">miss: local Ollama (qwen3:4b-instruct) -> answer cached in SQLite. Instances read the token from SSM; the S3 reads/writes use the gateway endpoint, never the Internet.</text>
+  <text x="20" y="686" font-weight="bold">Cost control</text>
+  <text x="20" y="706" font-size="12">semcache-base (VPC, S3, IAM, Lambda, ECR/ECS definitions, log groups) costs almost nothing idle. semcache-serving (NAT, ALB, instances) is deleted after a demo and recreated from the golden AMI.</text>
+  <text x="20" y="734" font-size="12">Network: public subnets hold only the load balancer and the NAT gateway; instances and Fargate tasks have no public IP and no inbound rule except 8080 from the load balancer SG.</text>
+</svg>

@@ -1,0 +1,55 @@
+{
+  "label": "LOCAL DEVELOPMENT STUDY - calibration questions, not a final result",
+  "model": "qwen3:4b-instruct",
+  "temperature": 0.0,
+  "questions": 120,
+  "seed": 0,
+  "limits": {
+    "200": {
+      "answers": 120,
+      "finished": 53,
+      "cut_at_limit": 67,
+      "other_reason": 0,
+      "finished_share": 0.44166666666666665,
+      "output_tokens_total": 19921,
+      "output_tokens_median": 200.0,
+      "output_tokens_max": 200,
+      "input_tokens_total": 4782,
+      "latency_ms_mean": 1802.4814025,
+      "latency_ms_p50": 2147.57455,
+      "latency_ms_p95": 2180.851465
+    },
+    "400": {
+      "answers": 120,
+      "finished": 101,
+      "cut_at_limit": 19,
+      "other_reason": 0,
+      "finished_share": 0.8416666666666667,
+      "output_tokens_total": 28207,
+      "output_tokens_median": 236.5,
+      "output_tokens_max": 400,
+      "input_tokens_total": 4782,
+      "latency_ms_mean": 2566.2869474999998,
+      "latency_ms_p50": 2576.9833,
+      "latency_ms_p95": 4369.63755
+    },
+    "512": {
+      "answers": 120,
+      "finished": 114,
+      "cut_at_limit": 6,
+      "other_reason": 0,
+      "finished_share": 0.95,
+      "output_tokens_total": 29450,
+      "output_tokens_median": 236.5,
+      "output_tokens_max": 512,
+      "input_tokens_total": 4782,
+      "latency_ms_mean": 2671.4449525,
+      "latency_ms_p50": 2568.0011999999997,
+      "latency_ms_p95": 5311.845015
+    }
+  },
+  "answers_not_starting_with_the_200_token_answer": {
+    "400": 12,
+    "512": 11
+  }
+}

@@ -1,0 +1,295 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  SemCache base stack (CS489): VPC with public/private subnets in two AZs, S3 bucket (raw/processed/results,
+  versioned, private), IAM roles, results-summary Lambda, ECR + ECS/Fargate replay job, log groups.
+  Everything here is free or nearly free while idle. NAT, load balancer and the Auto Scaling group are in
+  semcache-serving.yaml so they can be removed after a demo.
+Parameters:
+  BucketName:
+    Type: String
+    Description: Globally unique name of the project bucket (created by this stack, kept on stack deletion).
+  CodeBucket:
+    Type: String
+    Description: Existing private bucket that holds code/lambda/summarise_results.zip.
+  LambdaKey:
+    Type: String
+    Default: code/lambda/summarise_results.zip
+  ApiTokenParam:
+    Type: String
+    Default: /semcache/api-token
+    Description: SSM Parameter Store SecureString (created by hand) with the API token.
+  AllowedCidr:
+    Type: String
+    Default: 0.0.0.0/0
+    Description: Who may reach the load balancer on port 80 (the API also needs the token).
+Resources:
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.20.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags: [{Key: Name, Value: semcache-vpc}, {Key: Project, Value: semcache}]
+  Igw:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags: [{Key: Name, Value: semcache-igw}, {Key: Project, Value: semcache}]
+  IgwAttach:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties: {VpcId: !Ref Vpc, InternetGatewayId: !Ref Igw}
+  PublicA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.20.0.0/24
+      AvailabilityZone: !Select [0, !GetAZs '']
+      MapPublicIpOnLaunch: false
+      Tags: [{Key: Name, Value: semcache-public-a}, {Key: Project, Value: semcache}]
+  PublicB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.20.1.0/24
+      AvailabilityZone: !Select [1, !GetAZs '']
+      MapPublicIpOnLaunch: false
+      Tags: [{Key: Name, Value: semcache-public-b}, {Key: Project, Value: semcache}]
+  PrivateA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.20.10.0/24
+      AvailabilityZone: !Select [0, !GetAZs '']
+      Tags: [{Key: Name, Value: semcache-private-a}, {Key: Project, Value: semcache}]
+  PrivateB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.20.11.0/24
+      AvailabilityZone: !Select [1, !GetAZs '']
+      Tags: [{Key: Name, Value: semcache-private-b}, {Key: Project, Value: semcache}]
+  PublicRoutes:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags: [{Key: Name, Value: semcache-public-rt}, {Key: Project, Value: semcache}]
+  PublicDefault:
+    Type: AWS::EC2::Route
+    DependsOn: IgwAttach
+    Properties: {RouteTableId: !Ref PublicRoutes, DestinationCidrBlock: 0.0.0.0/0, GatewayId: !Ref Igw}
+  PublicARoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: !Ref PublicA, RouteTableId: !Ref PublicRoutes}
+  PublicBRoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: !Ref PublicB, RouteTableId: !Ref PublicRoutes}
+  PrivateRoutes:
+    # The default route (to the NAT gateway) is added by semcache-serving.yaml while serving.
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags: [{Key: Name, Value: semcache-private-rt}, {Key: Project, Value: semcache}]
+  PrivateARoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: !Ref PrivateA, RouteTableId: !Ref PrivateRoutes}
+  PrivateBRoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: !Ref PrivateB, RouteTableId: !Ref PrivateRoutes}
+  S3Endpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref Vpc
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.s3
+      VpcEndpointType: Gateway
+      RouteTableIds: [!Ref PrivateRoutes]
+  AlbSg:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Load balancer - HTTP 80 from the allowed CIDR only
+      VpcId: !Ref Vpc
+      SecurityGroupIngress: [{IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: !Ref AllowedCidr}]
+      Tags: [{Key: Name, Value: semcache-alb-sg}, {Key: Project, Value: semcache}]
+  InstanceSg:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: App instances - port 8080 from the load balancer only; no SSH
+      VpcId: !Ref Vpc
+      SecurityGroupIngress: [{IpProtocol: tcp, FromPort: 8080, ToPort: 8080, SourceSecurityGroupId: !Ref AlbSg}]
+      Tags: [{Key: Name, Value: semcache-instance-sg}, {Key: Project, Value: semcache}]
+  TaskSg:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Fargate replay task - no inbound
+      VpcId: !Ref Vpc
+      Tags: [{Key: Name, Value: semcache-task-sg}, {Key: Project, Value: semcache}]
+
+  DataBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    DependsOn: SummaryPermission
+    Properties:
+      BucketName: !Ref BucketName
+      PublicAccessBlockConfiguration: {BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true}
+      BucketEncryption:
+        ServerSideEncryptionConfiguration: [{ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}}]
+      VersioningConfiguration: {Status: Enabled}
+      OwnershipControls: {Rules: [{ObjectOwnership: BucketOwnerEnforced}]}
+      LifecycleConfiguration:
+        Rules:
+          - Id: old-versions-expire
+            Status: Enabled
+            NoncurrentVersionExpiration: {NoncurrentDays: 30}
+            AbortIncompleteMultipartUpload: {DaysAfterInitiation: 2}
+          - Id: results-to-infrequent-access
+            Status: Enabled
+            Prefix: results/
+            Transitions: [{StorageClass: STANDARD_IA, TransitionInDays: 30}]
+      NotificationConfiguration:
+        LambdaConfigurations:
+          - Event: s3:ObjectCreated:*
+            Function: !GetAtt SummaryFunction.Arn
+            Filter:
+              S3Key:
+                Rules:
+                  - {Name: prefix, Value: results/runs/}
+                  - {Name: suffix, Value: metadata.json}
+      Tags: [{Key: Project, Value: semcache}]
+
+  # /semcache/app is created (7-day retention) by the CloudWatch agent on the instances.
+  SummaryLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: {LogGroupName: /aws/lambda/semcache-summarise-results, RetentionInDays: 7}
+  ReplayLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: {LogGroupName: /ecs/semcache-replay, RetentionInDays: 7}
+
+  InstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: semcache-asg-instance-role
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{Effect: Allow, Principal: {Service: ec2.amazonaws.com}, Action: 'sts:AssumeRole'}]
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore]
+      Policies:
+        - PolicyName: semcache-least-privilege
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - {Sid: ListBucket, Effect: Allow, Action: 's3:ListBucket', Resource: !Sub 'arn:aws:s3:::${BucketName}', Condition: {StringLike: {'s3:prefix': ['processed/*', 'results/*']}}}
+              - {Sid: ReadProcessed, Effect: Allow, Action: 's3:GetObject', Resource: !Sub 'arn:aws:s3:::${BucketName}/processed/*'}
+              - {Sid: WriteResults, Effect: Allow, Action: ['s3:GetObject', 's3:PutObject'], Resource: !Sub 'arn:aws:s3:::${BucketName}/results/*'}
+              - {Sid: ReadApiToken, Effect: Allow, Action: 'ssm:GetParameter', Resource: !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${ApiTokenParam}'}
+              - {Sid: DecryptTokenViaSsm, Effect: Allow, Action: 'kms:Decrypt', Resource: '*', Condition: {StringEquals: {'kms:ViaService': !Sub 'ssm.${AWS::Region}.amazonaws.com'}}}
+              - {Sid: AppLogs, Effect: Allow, Action: ['logs:CreateLogGroup', 'logs:PutRetentionPolicy', 'logs:CreateLogStream', 'logs:PutLogEvents', 'logs:DescribeLogStreams'], Resource: [!Sub 'arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/semcache/app', !Sub 'arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/semcache/app:*']}
+              - {Sid: AgentTagLookup, Effect: Allow, Action: ['ec2:DescribeTags', 'ec2:DescribeInstances'], Resource: '*'}
+              - {Sid: AgentMetrics, Effect: Allow, Action: 'cloudwatch:PutMetricData', Resource: '*', Condition: {StringEquals: {'cloudwatch:namespace': SemCache}}}
+      Tags: [{Key: Project, Value: semcache}]
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties: {InstanceProfileName: semcache-asg-instance-profile, Roles: [!Ref InstanceRole]}
+
+  SummaryRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: semcache-summary-lambda-role
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{Effect: Allow, Principal: {Service: lambda.amazonaws.com}, Action: 'sts:AssumeRole'}]
+      Policies:
+        - PolicyName: summary-least-privilege
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - {Effect: Allow, Action: 's3:GetObject', Resource: !Sub 'arn:aws:s3:::${BucketName}/results/runs/*'}
+              - {Effect: Allow, Action: 's3:PutObject', Resource: !Sub 'arn:aws:s3:::${BucketName}/summaries/*'}
+              - {Effect: Allow, Action: ['logs:CreateLogStream', 'logs:PutLogEvents'], Resource: !Sub '${SummaryLogs.Arn}:*'}
+      Tags: [{Key: Project, Value: semcache}]
+  SummaryFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: SummaryLogs
+    Properties:
+      FunctionName: semcache-summarise-results
+      Runtime: python3.13
+      Handler: summarise_results.handler
+      Role: !GetAtt SummaryRole.Arn
+      Timeout: 60
+      MemorySize: 128
+      Code: {S3Bucket: !Ref CodeBucket, S3Key: !Ref LambdaKey}
+      Tags: [{Key: Project, Value: semcache}]
+  SummaryPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref SummaryFunction
+      Action: lambda:InvokeFunction
+      Principal: s3.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !Sub 'arn:aws:s3:::${BucketName}'
+
+  Repo:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: semcache-replay
+      ImageScanningConfiguration: {ScanOnPush: true}
+      LifecyclePolicy:
+        LifecyclePolicyText: '{"rules":[{"rulePriority":1,"description":"keep 3","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":3},"action":{"type":"expire"}}]}'
+      Tags: [{Key: Project, Value: semcache}]
+  Cluster:
+    Type: AWS::ECS::Cluster
+    Properties: {ClusterName: semcache}
+  TaskExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: semcache-task-execution-role
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{Effect: Allow, Principal: {Service: ecs-tasks.amazonaws.com}, Action: 'sts:AssumeRole'}]
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy]
+  TaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: semcache-replay-task-role
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{Effect: Allow, Principal: {Service: ecs-tasks.amazonaws.com}, Action: 'sts:AssumeRole'}]
+      Policies:
+        - PolicyName: replay-least-privilege
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - {Effect: Allow, Action: 's3:GetObject', Resource: !Sub 'arn:aws:s3:::${BucketName}/processed/*'}
+              - {Effect: Allow, Action: 's3:PutObject', Resource: !Sub 'arn:aws:s3:::${BucketName}/results/runs/*'}
+  ReplayTask:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: semcache-replay
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      Cpu: '1024'
+      Memory: '4096'
+      ExecutionRoleArn: !GetAtt TaskExecutionRole.Arn
+      TaskRoleArn: !GetAtt TaskRole.Arn
+      ContainerDefinitions:
+        - Name: replay
+          Image: !Sub '${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/semcache-replay:latest'
+          Essential: true
+          Environment: [{Name: BUCKET, Value: !Ref BucketName}, {Name: AWS_REGION, Value: !Ref 'AWS::Region'}]
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: {awslogs-group: /ecs/semcache-replay, awslogs-region: !Ref 'AWS::Region', awslogs-stream-prefix: replay}
+    DependsOn: ReplayLogs
+
+Outputs:
+  VpcId: {Value: !Ref Vpc, Export: {Name: !Sub '${AWS::StackName}-VpcId'}}
+  PublicSubnets: {Value: !Join [',', [!Ref PublicA, !Ref PublicB]], Export: {Name: !Sub '${AWS::StackName}-PublicSubnets'}}
+  PrivateSubnets: {Value: !Join [',', [!Ref PrivateA, !Ref PrivateB]], Export: {Name: !Sub '${AWS::StackName}-PrivateSubnets'}}
+  PublicSubnetA: {Value: !Ref PublicA, Export: {Name: !Sub '${AWS::StackName}-PublicSubnetA'}}
+  PrivateRouteTable: {Value: !Ref PrivateRoutes, Export: {Name: !Sub '${AWS::StackName}-PrivateRouteTable'}}
+  AlbSg: {Value: !Ref AlbSg, Export: {Name: !Sub '${AWS::StackName}-AlbSg'}}
+  InstanceSg: {Value: !Ref InstanceSg, Export: {Name: !Sub '${AWS::StackName}-InstanceSg'}}
+  TaskSg: {Value: !Ref TaskSg}
+  InstanceProfileName: {Value: !Ref InstanceProfile, Export: {Name: !Sub '${AWS::StackName}-InstanceProfile'}}
+  Bucket: {Value: !Ref DataBucket}
+  RepoUri: {Value: !GetAtt Repo.RepositoryUri}
+  ClusterName: {Value: !Ref Cluster}
+  ReplayTaskFamily: {Value: semcache-replay}

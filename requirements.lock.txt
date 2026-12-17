@@ -1,0 +1,110 @@
+# requirements.lock.txt: HISTORICAL RECORD, NOT AN INSTALL FILE.
+# pip freeze of the development laptop (Python 3.13.16, Windows x64, 2026-12-12), regrouped on 2026-12-17
+# without changing any pinned version. Platform-specific: do not use on Linux.
+# What to install: requirements.txt (runtime) and requirements-dev.txt (adds pytest). The EC2 server
+# installs requirements.txt only.
+#
+#   Section 1  CURRENT: packages the command-line demo, the experiment scripts and the tests need
+#              (the dependency closure of requirements.txt plus pytest).
+#   Section 2  HISTORICAL ONLY: packages present on the laptop because the removed web version
+#              (FastAPI/Streamlit/Playwright, 14 Dec) pulled them in. Nothing in src/, scripts/,
+#              deploy/ or tests/ imports them (checked statically on 2026-12-17). The 14-15 Dec cloud
+#              evidence was produced by the web version's package, which is preserved in
+#              the external evidence folder (deploy/sandbox/out/legacy_web_version_2026-12-14/) and installed its own requirements.
+
+# Section 1a. CURRENT runtime: closure of requirements.txt (68 packages; colorama is Windows-only)
+annotated-doc==0.0.7
+annotated-types==0.8.0
+anyio==4.16.0
+boto3==1.44.23
+botocore==1.44.23
+certifi==2026.11.20
+click==8.5.1
+cloudpickle==3.1.3
+colorama==0.4.6
+contourpy==1.4.0
+cycler==0.12.1
+faiss-cpu==1.16.1
+filelock==4.5.1
+fonttools==4.69.1
+fsspec==2026.9.0
+h11==0.16.0
+hf-xet==1.8.2
+httpcore==1.0.9
+httpcore2==2.18.1
+httpx==0.29.0
+httpx2==2.18.1
+huggingface_hub==2.7.0
+idna==3.22
+Jinja2==3.1.6
+jmespath==1.1.0
+joblib==1.6.0
+kernels==0.19.1
+kiwisolver==1.5.1
+markdown-it-py==4.3.0
+MarkupSafe==3.0.4
+matplotlib==3.11.2
+mdurl==0.1.2
+mpmath==1.3.0
+narwhals==2.31.0
+networkx==3.7
+numpy==2.5.5
+packaging==26.4
+pillow==13.0.0
+pydantic==2.14.4
+pydantic_core==2.50.5
+pydantic-settings==2.16.4
+Pygments==2.21.0
+pyparsing==3.3.3
+python-dateutil==2.9.0.post0
+python-dotenv==1.2.4
+PyYAML==6.0.4
+regex==2026.12.10
+rich==15.0.0
+s3transfer==0.19.3
+safetensors==0.8.0
+scikit-learn==1.10.0
+scipy==1.18.1
+sentence-transformers==6.3.0
+setuptools==84.2.1
+shellingham==1.5.4
+six==1.17.0
+sympy==1.14.0
+threadpoolctl==3.8.0
+tokenizers==0.23.3
+tomlkit==0.15.3
+torch==2.15.0
+tqdm==4.70.1
+transformers==5.27.1
+truststore==0.10.5
+typer==0.29.3
+typing_extensions==4.16.0
+typing-inspection==0.4.5
+urllib3==2.8.0
+
+# Section 1b. CURRENT development: pytest and its own dependencies
+iniconfig==2.3.1
+pluggy==1.7.0
+pytest==9.2.0
+
+# Section 2. HISTORICAL ONLY, removed web version (20 packages): do not install
+altair==6.4.0
+attrs==26.1.0
+charset-normalizer==3.5.3
+greenlet==3.5.6
+itsdangerous==2.2.0
+jsonschema==4.26.0
+jsonschema-specifications==2025.9.1
+opentelemetry-api==1.46.1
+pandas==3.1.2
+protobuf==7.37.0
+pyarrow==26.0.1
+pydeck==0.9.4
+python-multipart==0.0.34
+referencing==0.37.0
+requests==2.34.2
+rpds-py==2026.9.1
+starlette==1.10.0
+tzdata==2026.6
+watchdog==7.1.1
+websockets==17.4

@@ -1,0 +1,15 @@
+[Unit]
+Description=SemCache HTTP front (same pipeline as the CLI)
+After=network-online.target ollama.service
+Wants=ollama.service
+
+[Service]
+User=semcache
+WorkingDirectory=/opt/semcache
+EnvironmentFile=/etc/semcache/semcache.env
+ExecStart=/opt/semcache/.venv/bin/python -m semcache.http_api --port 8080
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

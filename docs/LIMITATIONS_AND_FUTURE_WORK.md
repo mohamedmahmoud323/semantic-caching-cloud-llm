@@ -1,0 +1,42 @@
+# Known limitation: cut-off answers are cached (for the final report and future work)
+
+**Decision (17 December 2026, project owner):** truncated answers stay cached and reusable exactly as in the original experiments.
+The caching behaviour was not changed.
+
+## The limitation
+- The model is limited to 512 output tokens (`SEMCACHE_LLM_MAX_TOKENS`, chosen by the token-limit study rule in
+  `docs/token-limit-study/SELECTION_RULE.md`, which says to report the share still cut off).
+- When the model stops at that limit (`finish_reason = "length"`), the incomplete answer is stored like any other, in all three caching
+  approaches. A later hit then serves the same incomplete answer, and this was counted as an ordinary hit.
+- In the held-out real-model runs (first 50 requests of test stream 1, the cloud-run verification report kept outside this repository): No Cache 9 of 50
+  answers cut off, Exact 7 of 43 model calls, Fixed 3 of 26, Calibrated 6 of 40 (about 12-18% of the model calls).
+- Consequences: token totals and latency are capped at 512 per answer; hit rate, tokens saved and cost saved count a hit as a success even if the stored
+  answer is cut off; the store keeps no stop reason with an entry, so a hit cannot say whether its answer was complete.
+- The command-line demo now warns when a fresh answer is cut off and counts them in `/stats`; it does not alter what is cached.
+
+## Wording for the report
+"About 12-18% of model answers were stopped at the 512-token limit. These answers were cached and reused like any other, as in all reported
+results. Reported hit rates, token savings and cost estimates therefore do not distinguish complete from incomplete reused answers."
+
+## Future work
+1. Store the stop reason with each entry (schema change) and show it on a hit.
+2. Compare policies: never cache cut-off answers; cache but re-ask on a hit; or a larger limit. Re-run on the held-out streams as a separate,
+   clearly labelled experiment, never replacing the existing results.
+3. Report the share of hits that serve a cut-off answer, and add a human check of answer completeness (no human review of the held-out runs has been done).
+
+
+# Other known limitations
+
+- **Evaluation by dataset labels.** "Incorrect reuse" means the reused answer belonged to a question the dataset does not label a duplicate. Labels are a proxy:
+  they say nothing about whether an answer is actually good, truncated or still correct. The 2 % budget is a selection rule on the calibration split, not a guarantee on new traffic.
+- **Load balancer timeouts.** In the load test of the Auto Scaling deployment, 18 of 72 cache-missing requests returned HTTP 504 because a CPU-only
+  model call (45-120 s) reached the ALB idle timeout (120 s). Instances stayed healthy. Fix: asynchronous requests, a faster/GPU model, or a longer timeout.
+- **Independent caches.** Each instance keeps its own SQLite/FAISS cache, so adding instances lowers the hit rate. A shared cache (for example a vector database) is future work.
+- **The idle Auto Scaling group** scales down to its minimum of 1 instance; the test stack was deleted after use to save cost.
+- **IAM users.** The AWS account is governed by an organisation service control policy that denies `iam:PutGroupPolicy` / `iam:AttachGroupPolicy`, so the
+  four per-member IAM users with least-privilege permissions could not be created (no workaround was attempted). `deploy/iam_team_users.sh` is the intended setup.
+- **Dataset redistribution.** The Quora data and the workloads derived from it are not published; only hashes and aggregate statistics are.
+- **Costs.** The estimates in `config/pricing.toml` and the result tables are computed from list prices, not billing. AWS billing data lagged (about 24 h) and
+  showed no usage yet when this was written, so estimated and billed amounts have not been compared.
+- **Local test environment.** On the developer laptop Windows Application Control blocks scikit-learn binaries, so the real-embedding tests ran on EC2 (205 passed), not locally.
+- **Raw dataset in S3.** The raw file is not stored in the project bucket for the licence reason above; only processed hashes and results are.

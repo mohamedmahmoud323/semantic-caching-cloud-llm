@@ -1,0 +1,8 @@
+.venv
+data
+var
+results*
+tests
+.git
+deploy/sandbox/out
+CS489_Phase2_Overleaf_Report

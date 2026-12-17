@@ -1,0 +1,20 @@
+# LLM list prices in USD per 1,000,000 tokens. Cost is computed from logged token
+# counts and these prices. Before any experiment, confirm each price on the
+# provider's official pricing page, then update `source`, `as_of` and `verified`.
+# The experiment runner refuses unverified prices.
+
+# Keys must equal SEMCACHE_LLM_MODEL exactly (an inference-profile id such as
+# "us.amazon.nova-micro-v1:0" needs its own entry). Costs stay n/a until verified = true.
+[models."amazon.nova-micro-v1:0"]
+input_per_million = 0.035
+output_per_million = 0.14
+source = "third-party summary (go-cloud.io), not checked against the AWS pricing page"
+as_of = "2026-12-12"
+verified = false
+
+[models."amazon.nova-lite-v1:0"]
+input_per_million = 0.06
+output_per_million = 0.24
+source = "third-party summary (go-cloud.io), not checked against the AWS pricing page"
+as_of = "2026-12-12"
+verified = false

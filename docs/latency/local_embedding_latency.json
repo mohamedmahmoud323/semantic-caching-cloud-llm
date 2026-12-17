@@ -1,0 +1,42 @@
+{
+  "where": "LOCAL development machine, not cloud",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "processor": "AMD64 Family 25 Model 68 Stepping 1, AuthenticAMD",
+  "model": "ibm-granite/granite-embedding-30m-english",
+  "revision": "9b5b096411652ec1189c68fcfb90d0a82c5b45af",
+  "dtype": "float32",
+  "embedding": {
+    "torch_threads_2": {
+      "mean_ms": 8.100996199999999,
+      "p50_ms": 7.9662500000000005,
+      "p95_ms": 9.25484,
+      "samples": 500
+    },
+    "torch_threads_8": {
+      "mean_ms": 6.2711232,
+      "p50_ms": 6.1355,
+      "p95_ms": 7.372969999999999,
+      "samples": 500
+    }
+  },
+  "search": {
+    "entries_500": {
+      "mean_ms": 0.0382822,
+      "p50_ms": 0.0376,
+      "p95_ms": 0.0399,
+      "samples": 500
+    },
+    "entries_2000": {
+      "mean_ms": 0.0895568,
+      "p50_ms": 0.0865,
+      "p95_ms": 0.10084999999999995,
+      "samples": 500
+    },
+    "entries_10000": {
+      "mean_ms": 0.5391853999999998,
+      "p50_ms": 0.5087,
+      "p95_ms": 0.6962050000000001,
+      "samples": 500
+    }
+  }
+}

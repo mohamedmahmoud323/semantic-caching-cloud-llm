@@ -1,0 +1,30 @@
+{
+  "agent": {"metrics_collection_interval": 60, "run_as_user": "root"},
+  "logs": {
+    "logs_collected": {
+      "files": {
+        "collect_list": [
+          {
+            "file_path": "/var/log/semcache/app.log",
+            "log_group_name": "/semcache/app",
+            "log_stream_name": "{instance_id}",
+            "retention_in_days": 7
+          }
+        ]
+      }
+    }
+  },
+  "metrics": {
+    "namespace": "SemCache",
+    "append_dimensions": {"InstanceId": "${aws:InstanceId}", "AutoScalingGroupName": "${aws:AutoScalingGroupName}"},
+    "aggregation_dimensions": [["InstanceId"], ["AutoScalingGroupName"]],
+    "metrics_collected": {
+      "cpu": {"measurement": ["cpu_usage_user", "cpu_usage_system", "cpu_usage_iowait"], "totalcpu": true},
+      "mem": {"measurement": ["mem_used_percent", "mem_available_percent"]},
+      "swap": {"measurement": ["swap_used_percent"]},
+      "disk": {"measurement": ["used_percent"], "resources": ["/"]},
+      "diskio": {"measurement": ["read_bytes", "write_bytes"], "resources": ["nvme0n1"]},
+      "net": {"measurement": ["bytes_sent", "bytes_recv"], "resources": ["ens5"]}
+    }
+  }
+}

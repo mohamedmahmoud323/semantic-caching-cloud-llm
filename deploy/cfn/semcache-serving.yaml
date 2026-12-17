@@ -1,0 +1,178 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  SemCache serving stack (CS489): NAT gateway, Application Load Balancer, Launch Template and Auto Scaling
+  group across two AZs, CloudWatch dashboard and alarms. Billable by the hour: delete this stack (or set
+  DesiredCapacity 0 and delete it) when not demonstrating. Needs the base stack (semcache-base.yaml).
+Parameters:
+  BaseStack: {Type: String, Default: semcache-base, Description: Name of the deployed base stack.}
+  AmiId: {Type: AWS::EC2::Image::Id, Description: Golden AMI with the application and models baked in.}
+  InstanceType: {Type: String, Default: m7i-flex.large}
+  MinSize: {Type: Number, Default: 1}
+  MaxSize: {Type: Number, Default: 3}
+  DesiredCapacity: {Type: Number, Default: 2}
+  TargetCpu: {Type: Number, Default: 40, Description: Average CPU % the group tries to keep.}
+  ApiTokenParam: {Type: String, Default: /semcache/api-token}
+Resources:
+  NatIp:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      Tags: [{Key: Name, Value: semcache-nat-ip}, {Key: Project, Value: semcache}]
+  Nat:
+    Type: AWS::EC2::NatGateway
+    Properties:
+      AllocationId: !GetAtt NatIp.AllocationId
+      SubnetId: {'Fn::ImportValue': !Sub '${BaseStack}-PublicSubnetA'}
+      Tags: [{Key: Name, Value: semcache-nat}, {Key: Project, Value: semcache}]
+  PrivateDefault:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: {'Fn::ImportValue': !Sub '${BaseStack}-PrivateRouteTable'}
+      DestinationCidrBlock: 0.0.0.0/0
+      NatGatewayId: !Ref Nat
+  Launch:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateName: semcache-app
+      LaunchTemplateData:
+        ImageId: !Ref AmiId
+        InstanceType: !Ref InstanceType
+        IamInstanceProfile: {Name: {'Fn::ImportValue': !Sub '${BaseStack}-InstanceProfile'}}
+        SecurityGroupIds: [{'Fn::ImportValue': !Sub '${BaseStack}-InstanceSg'}]
+        MetadataOptions: {HttpTokens: required, HttpEndpoint: enabled}
+        BlockDeviceMappings:
+          - DeviceName: /dev/xvda
+            Ebs: {VolumeSize: 40, VolumeType: gp3, DeleteOnTermination: true, Encrypted: true}
+        Monitoring: {Enabled: true}
+        UserData:
+          Fn::Base64: !Sub |
+            #!/bin/bash
+            echo "SEMCACHE_API_TOKEN_PARAM=${ApiTokenParam}" >> /etc/semcache/semcache.env
+            echo "AWS_REGION=${AWS::Region}" >> /etc/semcache/semcache.env
+            systemctl restart semcache-http
+        TagSpecifications:
+          - ResourceType: instance
+            Tags: [{Key: Name, Value: semcache-asg}, {Key: Project, Value: semcache}]
+          - ResourceType: volume
+            Tags: [{Key: Project, Value: semcache}]
+  Alb:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Name: semcache-alb
+      Scheme: internet-facing
+      Type: application
+      Subnets: !Split [',', {'Fn::ImportValue': !Sub '${BaseStack}-PublicSubnets'}]
+      SecurityGroups: [{'Fn::ImportValue': !Sub '${BaseStack}-AlbSg'}]
+      LoadBalancerAttributes:
+        - {Key: idle_timeout.timeout_seconds, Value: '120'}
+        - {Key: routing.http.drop_invalid_header_fields.enabled, Value: 'true'}
+      Tags: [{Key: Project, Value: semcache}]
+  Tg:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: semcache-tg
+      VpcId: {'Fn::ImportValue': !Sub '${BaseStack}-VpcId'}
+      Protocol: HTTP
+      Port: 8080
+      TargetType: instance
+      HealthCheckPath: /health
+      HealthCheckIntervalSeconds: 30
+      HealthCheckTimeoutSeconds: 10
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 3
+      Matcher: {HttpCode: '200'}
+      TargetGroupAttributes:
+        - {Key: deregistration_delay.timeout_seconds, Value: '30'}
+      Tags: [{Key: Project, Value: semcache}]
+  Listener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref Alb
+      Port: 80
+      Protocol: HTTP
+      DefaultActions: [{Type: forward, TargetGroupArn: !Ref Tg}]
+  Asg:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    DependsOn: PrivateDefault
+    Properties:
+      AutoScalingGroupName: semcache-asg
+      LaunchTemplate: {LaunchTemplateId: !Ref Launch, Version: !GetAtt Launch.LatestVersionNumber}
+      MinSize: !Ref MinSize
+      MaxSize: !Ref MaxSize
+      DesiredCapacity: !Ref DesiredCapacity
+      VPCZoneIdentifier: !Split [',', {'Fn::ImportValue': !Sub '${BaseStack}-PrivateSubnets'}]
+      TargetGroupARNs: [!Ref Tg]
+      HealthCheckType: ELB
+      HealthCheckGracePeriod: 420
+      DefaultInstanceWarmup: 300
+      MetricsCollection: [{Granularity: 1Minute}]
+      Tags:
+        - {Key: Name, Value: semcache-asg, PropagateAtLaunch: true}
+        - {Key: Project, Value: semcache, PropagateAtLaunch: true}
+  CpuPolicy:
+    Type: AWS::AutoScaling::ScalingPolicy
+    Properties:
+      AutoScalingGroupName: !Ref Asg
+      PolicyType: TargetTrackingScaling
+      TargetTrackingConfiguration:
+        PredefinedMetricSpecification: {PredefinedMetricType: ASGAverageCPUUtilization}
+        TargetValue: !Ref TargetCpu
+  HighCpuAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: semcache-asg-cpu-high
+      Namespace: AWS/EC2
+      MetricName: CPUUtilization
+      Dimensions: [{Name: AutoScalingGroupName, Value: !Ref Asg}]
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 3
+      Threshold: 85
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+  UnhealthyAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: semcache-alb-unhealthy-hosts
+      Namespace: AWS/ApplicationELB
+      MetricName: UnHealthyHostCount
+      Dimensions:
+        - {Name: TargetGroup, Value: !GetAtt Tg.TargetGroupFullName}
+        - {Name: LoadBalancer, Value: !GetAtt Alb.LoadBalancerFullName}
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 5
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+  Alb5xxAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: semcache-alb-target-5xx
+      Namespace: AWS/ApplicationELB
+      MetricName: HTTPCode_Target_5XX_Count
+      Dimensions: [{Name: LoadBalancer, Value: !GetAtt Alb.LoadBalancerFullName}]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 10
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+  Dashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: SemCache-Serving
+      DashboardBody: !Sub |
+        {"widgets":[
+         {"type":"metric","x":0,"y":0,"width":8,"height":6,"properties":{"title":"Group CPU (%)","region":"${AWS::Region}","period":60,"stat":"Average","metrics":[["AWS/EC2","CPUUtilization","AutoScalingGroupName","${Asg}"]]}},
+         {"type":"metric","x":8,"y":0,"width":8,"height":6,"properties":{"title":"Instances in service / desired","region":"${AWS::Region}","period":60,"stat":"Average","metrics":[["AWS/AutoScaling","GroupInServiceInstances","AutoScalingGroupName","${Asg}"],[".","GroupDesiredCapacity",".","."]]}},
+         {"type":"metric","x":16,"y":0,"width":8,"height":6,"properties":{"title":"Memory used (%), agent","region":"${AWS::Region}","period":60,"stat":"Average","metrics":[["SemCache","mem_used_percent","AutoScalingGroupName","${Asg}"]]}},
+         {"type":"metric","x":0,"y":6,"width":8,"height":6,"properties":{"title":"ALB requests and healthy hosts","region":"${AWS::Region}","period":60,"stat":"Sum","metrics":[["AWS/ApplicationELB","RequestCount","LoadBalancer","${Alb.LoadBalancerFullName}"],[".","HealthyHostCount",".",".","TargetGroup","${Tg.TargetGroupFullName}",{"stat":"Maximum"}]]}},
+         {"type":"metric","x":8,"y":6,"width":8,"height":6,"properties":{"title":"ALB target response time (s)","region":"${AWS::Region}","period":60,"stat":"Average","metrics":[["AWS/ApplicationELB","TargetResponseTime","LoadBalancer","${Alb.LoadBalancerFullName}"]]}},
+         {"type":"metric","x":16,"y":6,"width":8,"height":6,"properties":{"title":"Network in/out per minute","region":"${AWS::Region}","period":60,"stat":"Sum","metrics":[["AWS/EC2","NetworkIn","AutoScalingGroupName","${Asg}"],[".","NetworkOut",".","."]]}},
+         {"type":"log","x":0,"y":12,"width":24,"height":6,"properties":{"title":"Application log: requests by cache result","region":"${AWS::Region}","view":"table","query":"SOURCE '/semcache/app' | filter event = 'query' | stats count(*) as requests by approach, cache_hit"}}
+        ]}
+Outputs:
+  AlbDns: {Value: !GetAtt Alb.DNSName, Description: 'Endpoint: http://<this>/health and POST /ask (needs X-Api-Token)'}
+  AsgName: {Value: !Ref Asg}
+  TargetGroupArn: {Value: !Ref Tg}

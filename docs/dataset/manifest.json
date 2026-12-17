@@ -1,0 +1,159 @@
+{
+  "source": {
+    "name": "Quora Question Pairs (First Quora Dataset Release)",
+    "url": "https://qim.fs.quoracdn.net/quora_duplicate_questions.tsv",
+    "kaggle_listing": "https://www.kaggle.com/datasets/quora/question-pairs-dataset (version 2)",
+    "downloaded": "2026-12-12",
+    "licence": "Subject to Quora's Terms of Service, allowing for non-commercial use (text of the Kaggle listing; the Terms of Service page itself was not read)",
+    "server_last_modified": "2017-03-06",
+    "raw_sha256": "b3350dbb1d98db1f5abca85d736ba514bf4da253fae53939303d79fe921ec7c8",
+    "raw_bytes": 58176133
+  },
+  "parameters": {
+    "split_seed": 20261212,
+    "calibration_fraction": 0.5,
+    "max_cluster_size": 30,
+    "stream_seeds": [
+      1,
+      2,
+      3
+    ],
+    "stream_size": 2000,
+    "shares": {
+      "unrelated": 0.4,
+      "paraphrase": 0.3,
+      "exact_repeat": 0.15,
+      "hard_negative": 0.15
+    }
+  },
+  "cleaning": {
+    "raw_rows": 404290,
+    "dropped_same_text_pair": 33,
+    "dropped_no_alphanumeric": 18,
+    "repeated_pair_rows": 541,
+    "dropped_empty_question": 2,
+    "dropped_same_text_negative": 5,
+    "dropped_conflicting_label_pairs": 10,
+    "distinct_questions": 537133,
+    "questions_merged_by_identical_text": 774,
+    "positive_pairs": 148717,
+    "negative_pairs": 254964,
+    "clusters": 448076,
+    "clusters_with_2_or_more": 60371,
+    "largest_cluster": 108,
+    "excluded_clusters_contradictory": 98,
+    "excluded_clusters_oversize_only": 32,
+    "excluded_questions": 2745,
+    "cluster_size_distribution": {
+      "1": 387705,
+      "11-30": 395,
+      "2": 48183,
+      "3": 7240,
+      "4-10": 4512,
+      ">30": 41
+    }
+  },
+  "pairs_unused_across_splits_or_excluded": 147429,
+  "splits": {
+    "calibration": {
+      "clusters": 223973,
+      "questions": 267463,
+      "pairs": 127856,
+      "positive_pairs": 64918,
+      "negative_pairs": 62938,
+      "positive_share": 0.5077430859717181,
+      "streams": {
+        "seed1": {
+          "requests": 2000,
+          "categories": {
+            "exact_repeat": 300,
+            "hard_negative": 300,
+            "paraphrase": 600,
+            "unrelated": 800
+          },
+          "distinct_texts": 1700,
+          "distinct_clusters": 1100
+        },
+        "seed2": {
+          "requests": 2000,
+          "categories": {
+            "exact_repeat": 300,
+            "hard_negative": 300,
+            "paraphrase": 600,
+            "unrelated": 800
+          },
+          "distinct_texts": 1700,
+          "distinct_clusters": 1100
+        },
+        "seed3": {
+          "requests": 2000,
+          "categories": {
+            "exact_repeat": 300,
+            "hard_negative": 300,
+            "paraphrase": 600,
+            "unrelated": 800
+          },
+          "distinct_texts": 1700,
+          "distinct_clusters": 1100
+        }
+      }
+    },
+    "test": {
+      "clusters": 223973,
+      "questions": 266925,
+      "pairs": 128396,
+      "positive_pairs": 64813,
+      "negative_pairs": 63583,
+      "positive_share": 0.5047898688432662,
+      "streams": {
+        "seed1": {
+          "requests": 2000,
+          "categories": {
+            "exact_repeat": 300,
+            "hard_negative": 300,
+            "paraphrase": 600,
+            "unrelated": 800
+          },
+          "distinct_texts": 1700,
+          "distinct_clusters": 1100
+        },
+        "seed2": {
+          "requests": 2000,
+          "categories": {
+            "exact_repeat": 300,
+            "hard_negative": 300,
+            "paraphrase": 600,
+            "unrelated": 800
+          },
+          "distinct_texts": 1700,
+          "distinct_clusters": 1100
+        },
+        "seed3": {
+          "requests": 2000,
+          "categories": {
+            "exact_repeat": 300,
+            "hard_negative": 300,
+            "paraphrase": 600,
+            "unrelated": 800
+          },
+          "distinct_texts": 1700,
+          "distinct_clusters": 1100
+        }
+      }
+    }
+  },
+  "leakage_check": {
+    "shared_clusters": 0,
+    "shared_texts": 0
+  },
+  "files_sha256": {
+    "calibration/pairs.jsonl": "b41482bd6b8b6b975ca8cae959f5ab4b6653bdacde72f6e1e2b17c8f7a076816",
+    "calibration/workload_seed1.jsonl": "04b0373182b54dddad6ba8e5613b72bc45471aaa5aaf1c52ce720cb0d5f55c33",
+    "calibration/workload_seed2.jsonl": "12773faeae21b14b45a86bc276ad07fef6df7056de76a2e333cc7e7e92c33e36",
+    "calibration/workload_seed3.jsonl": "115934213467513d6c3f76b3252cd96a8b5241fac46e0cf5cd3c585b84525a15",
+    "test/pairs.jsonl": "147eb1affcf5a191aef38e426fee5a2c810509a6c95e370da7de18842973c757",
+    "test/workload_seed1.jsonl": "99cb4280c8c963c3f7b78b2788025ed2b929d196d5baef81f02143d0219fc1ee",
+    "test/workload_seed2.jsonl": "c726db7107156985380f73dceca8d2ffe3b1154ef19c6685a8ac5dbf553cc317",
+    "test/workload_seed3.jsonl": "459d0793c0a3c2b9f98da4fb065c97560b413cf630d8ce4ce40acea5c9e1bee8"
+  }
+}
