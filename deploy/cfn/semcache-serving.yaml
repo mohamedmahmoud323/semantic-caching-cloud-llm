@@ -12,6 +12,7 @@ Parameters:
   DesiredCapacity: {Type: Number, Default: 2}
   TargetCpu: {Type: Number, Default: 40, Description: Average CPU % the group tries to keep.}
   ApiTokenParam: {Type: String, Default: /semcache/api-token}
+  AlbIdleTimeout: {Type: Number, Default: 300, MinValue: 60, MaxValue: 4000, Description: 'Seconds the ALB waits for an answer. 120 caused HTTP 504 in the load test (CPU model answers took up to 185 s).'}
 Resources:
   NatIp:
     Type: AWS::EC2::EIP
@@ -64,7 +65,7 @@ Resources:
       Subnets: !Split [',', {'Fn::ImportValue': !Sub '${BaseStack}-PublicSubnets'}]
       SecurityGroups: [{'Fn::ImportValue': !Sub '${BaseStack}-AlbSg'}]
       LoadBalancerAttributes:
-        - {Key: idle_timeout.timeout_seconds, Value: '120'}
+        - {Key: idle_timeout.timeout_seconds, Value: !Ref AlbIdleTimeout}
         - {Key: routing.http.drop_invalid_header_fields.enabled, Value: 'true'}
       Tags: [{Key: Project, Value: semcache}]
   Tg:

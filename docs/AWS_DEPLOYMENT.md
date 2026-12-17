@@ -11,9 +11,9 @@ Cost: the base stack is nearly free; the serving stack costs about **0.2 USD/hou
 |---|---|
 | EC2 compute | `deploy/setup_ec2.sh`, `deploy/semcache-http.service`, Launch Template in `deploy/cfn/semcache-serving.yaml` |
 | S3 + EBS | Versioned, private, SSE-S3 bucket (`raw/ processed/ results/ summaries/`) in `semcache-base.yaml`; 40 GB encrypted gp3 volume in the Launch Template; `scripts/s3_sync.py` |
-| IAM | Instance role/profile, Lambda, task and execution roles, least privilege, no access keys (`semcache-base.yaml`, `deploy/iam-policy.json`); token in SSM SecureString. Per-member IAM users: `deploy/iam_team_users.sh`, **blocked in our account by an organisation policy** |
+| IAM | Instance role/profile, Lambda, task and execution roles, least privilege, no access keys (`semcache-base.yaml`, `deploy/iam-policy.json`); token in SSM SecureString. Per-member IAM users: `deploy/iam_team_users.sh` (group; **denied by the Free Tier service control policy in our account**) or `deploy/iam_team_users_direct.sh` (policy attached to each user; used in our account) |
 | VPC | 2 public + 2 private subnets in 2 AZs, IGW, NAT, S3 gateway endpoint, security groups (instances accept 8080 only from the ALB; no SSH) |
-| Auto Scaling + ELB | `semcache-serving.yaml`: ALB over two AZs, target group `/health`, ASG min 1 / desired 2 / max 3, CPU target tracking at 40 % |
+| Auto Scaling + ELB | `semcache-serving.yaml`: ALB over two AZs, target group `/health`, ASG min 1 / desired 2 / max 3, CPU target tracking at 40 %, ALB idle timeout parameter `AlbIdleTimeout` (default 300 s; 120 s gave HTTP 504 in our load test) |
 | CloudWatch | Dashboard, alarms (CPU, unhealthy hosts, 5xx), agent config `deploy/cloudwatch-agent.json`, application log group `/semcache/app` |
 | C1 Containers | `deploy/container/` (Dockerfile + job), ECR repository, ECS cluster and Fargate task definition in `semcache-base.yaml` |
 | C2 Lambda | `deploy/lambda/summarise_results.py`: S3-triggered, writes `summaries/<run>.json/.md` |
