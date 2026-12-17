@@ -71,6 +71,16 @@ statistics and the verified results; every answer shows HIT/MISS, similarity, th
 | `docs/` | Technical documentation, calibration outputs, dataset manifest (hashes only), final result tables |
 | `data/`, `models/`, `var/`, `results/` | Git-ignored: dataset, model weights, caches, run outputs |
 
+## What was verified where
+
+| Functionality | Verified locally (fresh clone, Windows laptop) | Verified earlier on AWS |
+|---|---|---|
+| Install scripts, 197 offline tests, CLI with real Ollama model, No Cache and Exact Match (miss then hit) | Yes | Yes |
+| Semantic approaches 3 and 4 (Granite embeddings, FAISS), real-embedding and real-Ollama tests | **Blocked on this laptop**: Windows Application Control blocks a scikit-learn DLL loaded by the embedding library. Not bypassed. The CLI then falls back to no caching with a notice | Yes (205 tests on EC2, HTTP miss then hit, four-approach runs) |
+| HTTP service, Auto Scaling, ALB, Lambda, Fargate, CloudFormation | Unit tests only (HTTP) | Yes, in our AWS account (no re-run for this release) |
+
+On a normal Windows or Linux computer without that restriction the semantic approaches are expected to run; this has not been tested here.
+
 ## Dataset note
 
 The Quora Question Pairs data is **not included** and its derived workloads are not published (the Kaggle rules restrict
@@ -79,8 +89,9 @@ redistribution). `scripts/prepare_dataset.py` rebuilds them from the original do
 ## Changing the project later
 
 ```text
-git status
-git add <files>
+git status                 # see what changed (data/, .env, models/ stay ignored)
+git diff                   # review
+git add <files>            # approved files only
 git commit -m "message"
-git push
+git push                   # same repository, same URL
 ```
