@@ -76,4 +76,7 @@ The job needs the processed dataset in `s3://<bucket>/processed/` (produced by `
 
 Base stack and serving stack created and re-created (about 6 min to two healthy targets); load test scaled the group 2 -> 3 across two AZs and back; Fargate replay exit 0;
 Lambda summary matched the original results table; serving stack deleted afterwards (no NAT, ALB or instances left). Screenshots and logs are kept in
-our private evidence folder, not here. The load test also showed 504s (see limitations).
+our private evidence folder, not here. The first load test also showed 504s (see limitations). Final rehearsal (17 Dec 2026): release `52770cf` deployed from the public
+repository to the instance, 213 tests passed with the real LLM and embedding model, the golden AMI was rebuilt from that release, and the serving stack was deployed with the
+300 s idle timeout and the ALB restricted to one /32. Short-answer load test: 72/72 HTTP 200, all correct. Heavy long-answer phase: 34 of 36 returned 504 at 300 s because of
+queueing (see limitations). Note for scripts: when a token file is created on Windows it ends in CRLF; strip `\r` before storing it in SSM (a stored `\r` makes every request return 401).
