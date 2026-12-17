@@ -10,3 +10,6 @@ boto3==1.44.23
 httpx==0.29.0
 huggingface_hub==2.7.0
 matplotlib==3.11.2
+# Pinned below 1.10: some unsigned compiled files of scikit-learn 1.10.0 are blocked by Windows Smart App Control
+# (docs/TROUBLESHOOTING.md). scikit-learn is only imported by sentence-transformers; it plays no part in the embeddings or caching.
+scikit-learn==1.7.2

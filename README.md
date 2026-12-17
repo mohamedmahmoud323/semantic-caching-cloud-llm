@@ -53,6 +53,7 @@ statistics and the verified results; every answer shows HIT/MISS, similarity, th
 | [QUICK_START.md](QUICK_START.md) | Shortest reliable procedure |
 | [docs/REPRODUCE_RESULTS.md](docs/REPRODUCE_RESULTS.md) | Dataset preparation, calibration, experiments, tests |
 | [docs/AWS_DEPLOYMENT.md](docs/AWS_DEPLOYMENT.md) | CloudFormation stacks, AMI, load balancer, Lambda, Fargate, restoring the demo |
+| [docs/LIVE_DEMO.md](docs/LIVE_DEMO.md) | Five-minute demonstration sequence for all four approaches |
 | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | Known problems and fixes |
 | [docs/LIMITATIONS_AND_FUTURE_WORK.md](docs/LIMITATIONS_AND_FUTURE_WORK.md) | Honest limitations |
 | [docs/architecture/](docs/architecture/) | Architecture diagram (**provisional**, to be replaced) |
@@ -73,13 +74,12 @@ statistics and the verified results; every answer shows HIT/MISS, similarity, th
 
 ## What was verified where
 
-| Functionality | Verified locally (fresh clone, Windows laptop) | Verified earlier on AWS |
+| Functionality | Verified locally (Windows laptop) | Verified earlier on AWS |
 |---|---|---|
-| Install scripts, 197 offline tests, CLI with real Ollama model, No Cache and Exact Match (miss then hit) | Yes | Yes |
-| Semantic approaches 3 and 4 (Granite embeddings, FAISS), real-embedding and real-Ollama tests | **Blocked on this laptop**: Windows Application Control blocks a scikit-learn DLL loaded by the embedding library. Not bypassed. The CLI then falls back to no caching with a notice | Yes (205 tests on EC2, HTTP miss then hit, four-approach runs) |
-| HTTP service, Auto Scaling, ALB, Lambda, Fargate, CloudFormation | Unit tests only (HTTP) | Yes, in our AWS account (no re-run for this release) |
+| Install scripts, all four approaches with the real Granite embedding model and real Ollama model (miss, exact hit, semantic hit, threshold rejection), HTTP service, 213 tests including the real-model tests | Yes (see `docs/LIVE_DEMO.md`) | Yes (205 tests on EC2, four-approach runs) |
+| Auto Scaling, ALB, Lambda, Fargate, CloudFormation | No (AWS only) | Yes, in our AWS account (not re-run for this release) |
 
-On a normal Windows or Linux computer without that restriction the semantic approaches are expected to run; this has not been tested here.
+Windows Smart App Control blocked scikit-learn 1.10.0 files at first; the pin `scikit-learn==1.7.2` solves it without changing any model, algorithm or result (`docs/TROUBLESHOOTING.md`).
 
 ## Dataset note
 

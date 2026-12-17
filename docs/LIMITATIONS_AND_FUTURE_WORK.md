@@ -38,5 +38,5 @@ results. Reported hit rates, token savings and cost estimates therefore do not d
 - **Dataset redistribution.** The Quora data and the workloads derived from it are not published; only hashes and aggregate statistics are.
 - **Costs.** The estimates in `config/pricing.toml` and the result tables are computed from list prices, not billing. AWS billing data lagged (about 24 h) and
   showed no usage yet when this was written, so estimated and billed amounts have not been compared.
-- **Local test environment.** On the developer laptop Windows Application Control blocks scikit-learn binaries, so the real-embedding tests ran on EC2 (205 passed), not locally.
+- **Local test environment.** Windows Smart App Control blocked unsigned files of scikit-learn 1.10.0 on the developer laptop; resolved by pinning scikit-learn 1.7.2 (see TROUBLESHOOTING). Other machines with strict application-control policies may need a similar change.
 - **Raw dataset in S3.** The raw file is not stored in the project bucket for the licence reason above; only processed hashes and results are.
