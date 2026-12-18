@@ -42,9 +42,12 @@ aws s3 mb s3://<code-bucket>
 (cd deploy/lambda && zip -j /tmp/summarise_results.zip summarise_results.py)
 aws s3 cp /tmp/summarise_results.zip s3://<code-bucket>/code/lambda/summarise_results.zip
 
-# 1. base stack: network, bucket, roles, Lambda, ECR/ECS
+# 1. base stack: network, bucket, roles, Lambda, ECR/ECS. AllowedCidr is MANDATORY: your own public IPv4 address as a /32
+MYIP=<your-public-ipv4-address>
 aws cloudformation deploy --stack-name semcache-base --template-file deploy/cfn/semcache-base.yaml \
-  --capabilities CAPABILITY_NAMED_IAM --parameter-overrides BucketName=<unique-project-bucket> CodeBucket=<code-bucket>
+  --capabilities CAPABILITY_NAMED_IAM --parameter-overrides BucketName=<unique-project-bucket> CodeBucket=<code-bucket> AllowedCidr=${MYIP}/32
+# verify: exactly one port-80 rule, and it is your /32 (not 0.0.0.0/0)
+aws ec2 describe-security-groups --filters Name=group-name,Values='*AlbSg*' --query 'SecurityGroups[].IpPermissions[].IpRanges[].CidrIp'
 ```
 
 **Golden AMI.** The serving stack launches a prebuilt image with the code, Python environment, Granite files and the Ollama model already installed
@@ -66,7 +69,7 @@ aws cloudformation delete-stack --stack-name semcache-serving
 ```
 
 Expected: the first ask is a MISS (tens of seconds to 2 minutes on CPU), the identical second ask is a HIT in milliseconds; a wrong token returns 401.
-`AllowedCidr` (base stack) restricts who can reach the load balancer; restrict it to your own address for a demo. The listener is plain HTTP on port 80 with an API token, which is the academic demonstration configuration and not production-grade; a production system would use HTTPS (TLS).
+**Authorized client address (required).** `AllowedCidr` (base stack) decides who can reach the load balancer on port 80. The template's default is `0.0.0.0/0` (open to the whole internet), so it must always be set explicitly to your own address as a `/32` before deploying, as shown above; the API additionally needs the token. The reference deployment used a single `/32`. If your address changes (for example when demonstrating from another network), update the base stack with the new `AllowedCidr` and restore it afterwards. The listener is plain HTTP on port 80 with an API token, which is the academic demonstration configuration and not production-grade; a production system would use HTTPS (TLS).
 
 ## Fargate replay + Lambda summary
 
