@@ -3,7 +3,7 @@
 # Why: this account is governed by the AWS-managed Free Tier service control policy, which explicitly denies iam:CreateGroup, iam:AttachGroupPolicy,
 # iam:PutGroupPolicy and iam:AddUserToGroup (so deploy/iam_team_users.sh, which uses a group, cannot run here). User-level inline policies are not denied.
 # Run only with the account owner's authorisation. No access keys and no passwords are created (login-profile actions are also denied by that SCP,
-# so the users cannot sign in until the account plan allows it; this satisfies "one IAM user per member with least privilege" but not interactive sign-in).
+# so the users cannot sign in in this account; this satisfies "one IAM user per member with least privilege" but not interactive sign-in).
 set -euo pipefail
 export AWS_PAGER="" AWS_DEFAULT_REGION="${AWS_DEFAULT_REGION:-eu-north-1}"
 BUCKET="${1:?usage: iam_team_users.sh <project-bucket>}"
