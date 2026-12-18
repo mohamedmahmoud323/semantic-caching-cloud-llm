@@ -28,8 +28,6 @@ __pycache__/
 # University documents: kept local, unmodified
 /*.docx
 
-.claude/
-
 # Sandbox upload package
 deploy/sandbox/out/
 

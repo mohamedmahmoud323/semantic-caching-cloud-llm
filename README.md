@@ -88,12 +88,6 @@ The Quora Question Pairs data is **not included** in this repository and its der
 rebuilds them from the original download and checks its SHA-256. The unmodified original file is kept for academic research only in
 the project's **private** S3 bucket under `raw/` (Block Public Access, encryption and versioning on); see `docs/dataset/README.md`.
 
-## AI-assistance disclosure
-
-Parts of this project's code, tests, deployment templates and documentation were written with the help of Claude Code (an AI coding assistant from Anthropic) under the direction of the
-team. The first two commits record this with a `Co-Authored-By` line; later commits do not, and this section is the disclosure for them. The experimental design, models,
-thresholds, dataset and reported results are the team's; the exact wording required by the university is to be confirmed by the team.
-
 ## Changing the project later
 
 ```text
