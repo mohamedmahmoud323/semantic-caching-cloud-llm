@@ -56,7 +56,7 @@ statistics and the verified results; every answer shows HIT/MISS, similarity, th
 | [docs/LIVE_DEMO.md](docs/LIVE_DEMO.md) | Five-minute demonstration sequence for all four approaches |
 | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | Known problems and fixes |
 | [docs/LIMITATIONS_AND_FUTURE_WORK.md](docs/LIMITATIONS_AND_FUTURE_WORK.md) | Honest limitations |
-| [docs/architecture/](docs/architecture/) | Architecture diagram (**provisional**, to be replaced) |
+| [docs/architecture/](docs/architecture/) | Final AWS architecture diagram (editable draw.io source, SVG, PNG, PDF) |
 
 ## Repository layout
 

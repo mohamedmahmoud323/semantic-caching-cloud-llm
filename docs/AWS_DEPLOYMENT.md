@@ -1,8 +1,8 @@
 # AWS deployment and restoration
 
 Everything below runs in **your own AWS account** (bring your own credentials through the AWS CLI / CloudShell; nothing in this
-repository contains credentials, account ids or keys). Our deployment used region `eu-north-1`. The architecture diagram in
-`docs/architecture/` is **provisional**; the CloudFormation templates are the authoritative description.
+repository contains credentials, account ids or keys). Our deployment used region `eu-north-1`. The final architecture diagram is in
+`docs/architecture/` (`AWS_Architecture.drawio` plus SVG, PNG and PDF exports); the CloudFormation templates remain the authoritative description.
 Cost: the base stack is nearly free; the serving stack costs about **0.2 USD/hour** (2 x m7i-flex.large, NAT gateway, ALB). Delete it when done.
 
 ## Components (what implements which requirement)
@@ -66,7 +66,7 @@ aws cloudformation delete-stack --stack-name semcache-serving
 ```
 
 Expected: the first ask is a MISS (tens of seconds to 2 minutes on CPU), the identical second ask is a HIT in milliseconds; a wrong token returns 401.
-`AllowedCidr` (base stack) restricts who can reach the load balancer; restrict it to your own address for a demo.
+`AllowedCidr` (base stack) restricts who can reach the load balancer; restrict it to your own address for a demo. The listener is plain HTTP on port 80 with an API token, which is the academic demonstration configuration and not production-grade; a production system would use HTTPS (TLS).
 
 ## Fargate replay + Lambda summary
 
